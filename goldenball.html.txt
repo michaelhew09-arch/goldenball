@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Golden Goal Predictor | Football Analysis</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Firebase/Firestore -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global Firebase variables required by the environment
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        if (firebaseConfig) {
+            const app = initializeApp(firebaseConfig);
+            const auth = getAuth(app);
+            const db = getFirestore(app);
+            
+            // Set Firestore log level for debugging
+            setLogLevel('debug');
+
+            // Authenticate user
+            (async () => {
+                try {
+                    if (initialAuthToken) {
+                        await signInWithCustomToken(auth, initialAuthToken);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                    console.log("Firebase Auth successful. User ID:", auth.currentUser?.uid);
+                } catch (error) {
+                    console.error("Firebase Auth failed:", error);
+                }
+            })();
+
+            window.firebaseApp = app;
+            window.firebaseAuth = auth;
+            window.firestoreDb = db;
+            window.currentUserId = auth.currentUser?.uid || crypto.randomUUID();
+        } else {
+            console.warn("Firebase configuration not available. Data persistence is disabled.");
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            /* Black background with a subtle gold noise texture for sci-modern feel */
+            background-color: #1a1a1a;
+            background-image: radial-gradient(#333 1px, transparent 0), radial-gradient(#333 1px, transparent 0);
+            background-size: 10px 10px;
+        }
+        .sci-modern-card {
+            background-color: #111;
+            border: 1px solid #333;
+            box-shadow: 0 0 30px rgba(255, 215, 0, 0.15); /* Subtle gold glow */
+        }
+        .gold-border-glow {
+            border: 1px solid #FFD700;
+            box-shadow: 0 0 15px rgba(255, 215, 0, 0.4);
+        }
+        .highlight-yellow {
+            color: #FFD700; /* Gold/Yellow */
+            font-weight: 700;
+        }
+        .input-style {
+            background-color: #222;
+            border: 1px solid #444;
+            color: #FFF;
+            transition: border-color 0.3s, box-shadow 0.3s;
+        }
+        .input-style:focus {
+            outline: none;
+            border-color: #FFD700;
+            box-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div class="w-full max-w-4xl mx-auto p-6 lg:p-10 rounded-xl sci-modern-card">
+
+        <!-- Header -->
+        <h1 class="text-4xl lg:text-5xl font-extrabold text-white text-center mb-2">
+            <span class="highlight-yellow">GOLDEN GOAL</span> Predictor
+        </h1>
+        <p class="text-white/70 text-center mb-8 text-lg font-light">
+            Leveraging real-time data for <span class="highlight-yellow">First Half</span> & <span class="highlight-yellow">Full Time</span> Match Analysis.
+        </p>
+        
+        <!-- Input Area -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+            <input type="text" id="teamA" placeholder="Enter Home Team Name (e.g., Manchester City)" class="input-style p-3 rounded-lg md:col-span-1">
+            
+            <div class="flex items-center justify-center text-white font-bold text-2xl">
+                VS
+            </div>
+
+            <input type="text" id="teamB" placeholder="Enter Away Team Name (e.g., Liverpool)" class="input-style p-3 rounded-lg md:col-span-1">
+        </div>
+
+        <button id="predictBtn" class="w-full py-3 bg-yellow-600 hover:bg-yellow-500 text-black font-extrabold text-lg rounded-lg transition duration-200 gold-border-glow uppercase tracking-wider">
+            Generate Prediction
+        </button>
+
+        <!-- Loading & Status Area -->
+        <div id="statusMessage" class="mt-6 text-center text-yellow-400 font-semibold hidden">
+            <svg class="animate-spin h-5 w-5 mr-3 inline text-yellow-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            Analyzing data and formulating prediction... This may take a moment.
+        </div>
+
+        <!-- Output Area -->
+        <div id="resultsArea" class="mt-8 p-6 border-t border-yellow-800 hidden">
+            
+            <h2 class="text-3xl font-bold text-yellow-400 mb-4 uppercase tracking-widest">Prediction Report</h2>
+
+            <!-- Score Boxes -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+                <div class="bg-gray-800 p-4 rounded-lg gold-border-glow">
+                    <h3 class="text-sm font-light text-white/70">PREDICTED FIRST HALF SCORE</h3>
+                    <p id="firstHalfScore" class="text-4xl font-extrabold text-yellow-500 mt-1">N/A</p>
+                </div>
+                <div class="bg-gray-800 p-4 rounded-lg gold-border-glow">
+                    <h3 class="text-sm font-light text-white/70">PREDICTED FINAL SCORE</h3>
+                    <p id="finalScore" class="text-4xl font-extrabold text-yellow-500 mt-1">N/A</p>
+                </div>
+            </div>
+
+            <!-- New: Corner Prediction Metrics -->
+            <h3 class="text-xl font-semibold text-white mb-2 border-b border-yellow-700/50 pb-1 mt-4">Corner Prediction Metrics</h3>
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                
+                <!-- Home 1H Corner -->
+                <div class="bg-gray-800/70 p-3 rounded-lg border border-yellow-700/50 text-center">
+                    <h4 class="text-xs font-light text-white/70 uppercase">Home 1st Half Corners</h4>
+                    <p id="home1stHalfCorners" class="text-2xl font-extrabold text-yellow-500 mt-1">N/A</p>
+                </div>
+                
+                <!-- Away 1H Corner -->
+                <div class="bg-gray-800/70 p-3 rounded-lg border border-yellow-700/50 text-center">
+                    <h4 class="text-xs font-light text-white/70 uppercase">Away 1st Half Corners</h4>
+                    <p id="away1stHalfCorners" class="text-2xl font-extrabold text-yellow-500 mt-1">N/A</p>
+                </div>
+                
+                <!-- Home 2H Corner -->
+                <div class="bg-gray-800/70 p-3 rounded-lg border border-yellow-700/50 text-center">
+                    <h4 class="text-xs font-light text-white/70 uppercase">Home 2nd Half Corners</h4>
+                    <p id="home2ndHalfCorners" class="text-2xl font-extrabold text-yellow-500 mt-1">N/A</p>
+                </div>
+                
+                <!-- Away 2H Corner -->
+                <div class="bg-gray-800/70 p-3 rounded-lg border border-yellow-700/50 text-center">
+                    <h4 class="text-xs font-light text-white/70 uppercase">Away 2nd Half Corners</h4>
+                    <p id="away2ndHalfCorners" class="text-2xl font-extrabold text-yellow-500 mt-1">N/A</p>
+                </div>
+            </div>
+
+            <!-- Analysis Report - HEADING UPDATED -->
+            <div class="bg-gray-900 p-4 rounded-lg border border-yellow-700/50">
+                <h3 class="text-xl font-semibold text-white mb-2 border-b border-yellow-700/50 pb-1">Detailed Analysis</h3>
+                <div id="analysisReport" class="text-white/90 text-sm leading-relaxed">
+                    <!-- Content will be dynamically inserted here -->
+                </div>
+                <div id="citations" class="text-xs text-white/50 mt-3 italic"></div>
+            </div>
+
+        </div>
+
+        <!-- Error/Modal Box -->
+        <div id="errorModal" class="fixed inset-0 bg-black/70 items-center justify-center hidden" style="z-index: 100;">
+            <div class="bg-red-900 border border-red-500 p-6 rounded-lg max-w-md w-full mx-4 shadow-xl">
+                <h3 class="text-xl font-bold text-white mb-3">System Error</h3>
+                <p id="errorText" class="text-red-200"></p>
+                <button onclick="document.getElementById('errorModal').classList.add('hidden')" class="mt-4 w-full py-2 bg-red-600 hover:bg-red-500 text-white font-semibold rounded-lg">Close</button>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const predictBtn = document.getElementById('predictBtn');
+        const teamAInput = document.getElementById('teamA');
+        const teamBInput = document.getElementById('teamB');
+        const statusMessage = document.getElementById('statusMessage');
+        const resultsArea = document.getElementById('resultsArea');
+        const analysisReport = document.getElementById('analysisReport');
+        const firstHalfScore = document.getElementById('firstHalfScore');
+        const finalScore = document.getElementById('finalScore');
+        
+        // New corner prediction elements
+        const home1stHalfCorners = document.getElementById('home1stHalfCorners');
+        const away1stHalfCorners = document.getElementById('away1stHalfCorners');
+        const home2ndHalfCorners = document.getElementById('home2ndHalfCorners');
+        const away2ndHalfCorners = document.getElementById('away2ndHalfCorners');
+
+        const errorModal = document.getElementById('errorModal');
+        const errorText = document.getElementById('errorText');
+        const citationsDiv = document.getElementById('citations');
+
+        const API_MODEL = 'gemini-2.5-flash-preview-09-2025';
+        const API_KEY = ""; // Canvas will provide this automatically
+
+
+        /**
+         * Shows a custom modal with an error message.
+         * @param {string} message The error message to display.
+         */
+        function showCustomError(message) {
+            errorText.textContent = message;
+            errorModal.classList.remove('hidden');
+            errorModal.classList.add('flex');
+        }
+
+        /**
+         * Calls the Gemini API with Google Search grounding to get a prediction and analysis.
+         * @param {number} retryCount Current retry attempt count (for exponential backoff).
+         * @returns {Promise<{text: string, sources: Array<{uri: string, title: string}>}>} The generated text and citation sources.
+         */
+        async function callGeminiAPI(retryCount = 0) {
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${API_MODEL}:generateContent?key=${API_KEY}`;
+            
+            // UPDATED systemPrompt for structured output and Chinese translation
+            const systemPrompt = `You are the Golden Goal Prediction Engine, an expert, highly sophisticated football (soccer) prediction AI. 
+            Your English analysis MUST be concise and compelling (under 200 words). 
+            Provide the English analysis, followed immediately by its complete, professional Chinese translation.
+            Use up-to-date data from the web (Google Search grounding) to justify your prediction.
+            
+            Format your complete output using the exact marker lines. All scores and corner metrics MUST be numerical predictions (e.g., 2-1 or 3):
+            <ANALYSIS_EN>
+            [English Analysis Text]
+            <ANALYSIS_ZH>
+            [Chinese Translation Text]
+            <SCORES>
+            First Half Score: [Home]-[Away]
+            Final Score: [Home]-[Away]
+            Home Team First Half Corners: [Number]
+            Away Team First Half Corners: [Number]
+            Home Team Second Half Corners: [Number]
+            Away Team Second Half Corners: [Number]`;
+
+            const userQuery = `Analyze the match potential for a clash between the home team, "${teamAInput.value.trim()}", and the away team, "${teamBInput.value.trim()}". Provide a detailed analysis, its Chinese translation, and the predicted scores and corner metrics as instructed.`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                tools: [{ "google_search": {} }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+            };
+
+            const maxRetries = 3;
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (response.status === 429 && retryCount < maxRetries) {
+                    const delay = Math.pow(2, retryCount) * 1000 + Math.random() * 1000;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    return callGeminiAPI(retryCount + 1);
+                }
+
+                if (!response.ok) {
+                    throw new Error(`API call failed with status: ${response.status}`);
+                }
+
+                const result = await response.json();
+                const candidate = result.candidates?.[0];
+
+                if (candidate && candidate.content?.parts?.[0]?.text) {
+                    const fullText = candidate.content.parts[0].text;
+                    
+                    let sources = [];
+                    const groundingMetadata = candidate.groundingMetadata;
+                    if (groundingMetadata && groundingMetadata.groundingAttributions) {
+                        sources = groundingMetadata.groundingAttributions
+                            .map(attribution => ({
+                                uri: attribution.web?.uri,
+                                title: attribution.web?.title,
+                            }))
+                            .filter(source => source.uri && source.title);
+                    }
+                    
+                    return { text: fullText, sources: sources };
+
+                } else {
+                    throw new Error("Received an empty or malformed response from the prediction engine.");
+                }
+
+            } catch (error) {
+                console.error("Gemini API Error:", error);
+                throw new Error("Could not reach the prediction engine. Please check your network or try again.");
+            }
+        }
+
+        /**
+         * Parses the full prediction text using markers into analysis, scores, and corner metrics.
+         * @param {string} fullText The raw text output from the API.
+         * @returns {{analysisEn: string, analysisZh: string, firstHalf: string, final: string, home1hC: string, away1hC: string, home2hC: string, away2hC: string}}
+         */
+        function parsePrediction(fullText) {
+            // Split by markers and filter out empty strings
+            const sections = fullText.split(/<(ANALYSIS_EN|ANALYSIS_ZH|SCORES)>/i).map(s => s.trim()).filter(s => s);
+            let parsed = {
+                analysisEn: 'N/A',
+                analysisZh: 'N/A',
+                firstHalf: 'N/A',
+                final: 'N/A',
+                home1hC: 'N/A',
+                away1hC: 'N/A',
+                home2hC: 'N/A',
+                away2hC: 'N/A',
+            };
+
+            for (let i = 0; i < sections.length; i += 2) {
+                const marker = sections[i].toUpperCase();
+                const content = sections[i + 1] || '';
+
+                if (marker === 'ANALYSIS_EN') {
+                    parsed.analysisEn = content;
+                } else if (marker === 'ANALYSIS_ZH') {
+                    parsed.analysisZh = content;
+                } else if (marker === 'SCORES') {
+                    const lines = content.split('\n').map(line => line.trim()).filter(line => line);
+                    for (const line of lines) {
+                        const [key, value] = line.split(':').map(s => s.trim());
+                        const lowerKey = key.toLowerCase();
+                        if (lowerKey.includes('first half score')) {
+                            parsed.firstHalf = value;
+                        } else if (lowerKey.includes('final score')) {
+                            parsed.final = value;
+                        } else if (lowerKey.includes('home team first half corners')) {
+                            parsed.home1hC = value;
+                        } else if (lowerKey.includes('away team first half corners')) {
+                            parsed.away1hC = value;
+                        } else if (lowerKey.includes('home team second half corners')) {
+                            parsed.home2hC = value;
+                        } else if (lowerKey.includes('away team second half corners')) {
+                            parsed.away2hC = value;
+                        }
+                    }
+                }
+            }
+            return parsed;
+        }
+
+        /**
+         * Displays the prediction results on the UI.
+         * @param {{analysisEn: string, analysisZh: string, firstHalf: string, final: string, home1hC: string, away1hC: string, home2hC: string, away2hC: string}} parsedData
+         * @param {Array<{uri: string, title: string}>} sources
+         */
+        function displayResults(parsedData, sources) {
+            firstHalfScore.textContent = parsedData.firstHalf;
+            finalScore.textContent = parsedData.final;
+            
+            // Display corner predictions
+            home1stHalfCorners.textContent = parsedData.home1hC;
+            away1stHalfCorners.textContent = parsedData.away1hC;
+            home2ndHalfCorners.textContent = parsedData.home2hC;
+            away2ndHalfCorners.textContent = parsedData.away2hC;
+
+            // Updated: Display both English and Chinese analysis
+            const enHtml = parsedData.analysisEn.replace(/\*\*(.*?)\*\*/g, '<span class="highlight-yellow font-bold">$1</span>').replace(/\n/g, '<br>');
+            const zhHtml = parsedData.analysisZh.replace(/\*\*(.*?)\*\*/g, '<span class="highlight-yellow font-bold">$1</span>').replace(/\n/g, '<br>');
+
+            analysisReport.innerHTML = `
+                <div class="mb-4">
+                    <p class="text-white/70 italic text-sm mb-1">English Analysis:</p>
+                    <p>${enHtml || 'Failed to generate English analysis.'}</p>
+                </div>
+                <div class="mt-4 pt-4 border-t border-yellow-900">
+                    <p class="text-white/70 italic text-sm mb-1">中文分析 (Chinese Analysis):</p>
+                    <p>${zhHtml || '翻译报告生成失败.'}</p>
+                </div>
+            `;
+
+            // Display citations
+            if (sources.length > 0) {
+                let citationHtml = 'Sources for grounding: ';
+                sources.forEach((source, index) => {
+                    citationHtml += `<a href="${source.uri}" target="_blank" class="hover:text-yellow-400 underline">${source.title || source.uri}</a>${index < sources.length - 1 ? ' | ' : ''}`;
+                });
+                citationsDiv.innerHTML = citationHtml;
+            } else {
+                citationsDiv.textContent = 'Analysis is based on foundational knowledge.';
+            }
+
+            resultsArea.classList.remove('hidden');
+        }
+
+        /**
+         * Main prediction handler function.
+         */
+        async function handlePrediction() {
+            const teamA = teamAInput.value.trim();
+            const teamB = teamBInput.value.trim();
+
+            if (!teamA || !teamB) {
+                showCustomError("Please enter names for both the Home Team and the Away Team to generate a prediction.");
+                return;
+            }
+
+            // Reset UI
+            statusMessage.classList.remove('hidden');
+            resultsArea.classList.add('hidden');
+            citationsDiv.innerHTML = '';
+            
+            predictBtn.disabled = true;
+            predictBtn.classList.remove('bg-yellow-600', 'hover:bg-yellow-500');
+            predictBtn.classList.add('bg-gray-700');
+
+            try {
+                const { text: fullText, sources } = await callGeminiAPI();
+                const parsedData = parsePrediction(fullText);
+                displayResults(parsedData, sources);
+
+            } catch (error) {
+                showCustomError(error.message);
+                console.error(error);
+            } finally {
+                statusMessage.classList.add('hidden');
+                predictBtn.disabled = false;
+                predictBtn.classList.remove('bg-gray-700');
+                predictBtn.classList.add('bg-yellow-600', 'hover:bg-yellow-500');
+            }
+        }
+
+        // Attach event listener
+        predictBtn.addEventListener('click', handlePrediction);
+
+    </script>
+</body>
+</html>
